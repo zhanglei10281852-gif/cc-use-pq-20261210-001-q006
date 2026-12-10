@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-export const artifacts = ['reference', 'rollout', 'interrupted'];
+export const artifacts = ['reference', 'rollout', 'interrupted', 'stalled'];
 
 function execute(program, args) {
   const run = spawnSync(program, args, { cwd: root, stdio: 'inherit', timeout: 20000 });

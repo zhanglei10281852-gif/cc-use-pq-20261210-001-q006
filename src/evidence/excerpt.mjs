@@ -52,8 +52,13 @@ export async function excerpt(archive, id, { caseId, role, event = null, radius 
   const expectedFile = String(index + 1).padStart(3, '0') + '-' + role + '.trace';
   requireLine(traceFile === expectedFile, 'invalid trace file reference');
   const trace = await readBounded(join(archive.path(id), expectedFile), report.limits.traceBytes);
-  requireLine(trace.length === capture.traceBytes && sha256(trace) === capture.traceSha256,
-    'trace checksum mismatch before excerpt');
+  if (trace.length === 0) {
+    requireLine(capture.traceBytes === 0 && capture.traceSha256 === null,
+      'empty trace marker mismatch');
+  } else {
+    requireLine(trace.length === capture.traceBytes && sha256(trace) === capture.traceSha256,
+      'trace checksum mismatch before excerpt');
+  }
   const position = cursorAround(analysis.cues, event, radius);
   const lines = selectedLines(trace, position, analysis.cues);
   return {

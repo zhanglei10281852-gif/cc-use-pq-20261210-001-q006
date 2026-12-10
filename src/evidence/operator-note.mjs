@@ -30,6 +30,11 @@ const terminationLabels = Object.freeze({
   'stdout-limit': '达到输出容量上限',
   cancelled: '已取消',
   signal: '进程中止',
+  'not-reached': '该件未开始',
+});
+const modeLabels = Object.freeze({
+  single: '单件冷态（每件独立进程）',
+  continuous: '连续工况（同进程按序送件）',
 });
 
 function showLabel(labels, value) {
@@ -79,6 +84,7 @@ export async function operatorNote(archive, id) {
     '# 固件放行记录',
     '',
     '工况组 ' + report.suite.id + ' · ' + showLabel(dispositionLabels, report.summary.decision),
+    '适用条件 · ' + showLabel(modeLabels, report.mode),
     '',
     '证据编号 `' + report.id + '`',
     '',

@@ -1,6 +1,6 @@
 import { sha256 } from '../contract/suite.mjs';
 
-export const decisionSchema = 1;
+export const decisionSchema = 2;
 const severity = Object.freeze(['approved', 'inconclusive', 'blocked']);
 
 function note(side, code, expected = null, observed = null) {
@@ -69,10 +69,11 @@ export function summarizeCases(comparisons) {
   };
 }
 
-export function evidenceKey({ suiteHash, reference, candidate, emulator, limits }) {
+export function evidenceKey({ suiteHash, mode, reference, candidate, emulator, limits }) {
   const identity = {
     decisionSchema,
     suiteHash,
+    mode: mode ?? 'single',
     reference: reference.sha256,
     candidate: candidate.sha256,
     emulator,
@@ -87,11 +88,13 @@ export function makeReport(plan, cases, createdAt) {
     schema: decisionSchema,
     id: plan.id,
     createdAt,
+    mode: plan.suite.mode,
     suite: plan.suite,
     suiteHash: plan.suiteHash,
     emulator: plan.emulator,
     limits: plan.limits,
     controllers: { reference: plan.reference, candidate: plan.candidate },
+    runs: plan.runs ?? [],
     summary,
     cases,
   };

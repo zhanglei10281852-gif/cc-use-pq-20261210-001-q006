@@ -59,15 +59,35 @@ function checkReport(report, id) {
   check(report?.schema === decisionSchema && report.id === id, 'integrity', 'report identity mismatch');
   check(Array.isArray(report.cases) && report.cases.length > 0 && report.cases.length <= 48,
     'integrity', 'invalid case count');
+  check(['single', 'continuous'].includes(report.mode) && report.mode === report.suite.mode,
+    'integrity', 'run mode mismatch');
+  check(Array.isArray(report.runs), 'integrity', 'missing run records');
   check(report.suiteHash === suiteDigest(report.suite), 'integrity', 'suite hash mismatch');
   const { reference, candidate } = report.controllers;
   const expectedId = evidenceKey({
-    suiteHash: report.suiteHash, reference, candidate, emulator: report.emulator, limits: report.limits,
+    suiteHash: report.suiteHash,
+    mode: report.mode,
+    reference,
+    candidate,
+    emulator: report.emulator,
+    limits: report.limits,
   });
   check(id === expectedId, 'integrity', 'evidence key mismatch');
   check(report.cases.length === report.suite.cases.length, 'integrity', 'case count mismatch');
   check(JSON.stringify(summarizeCases(report.cases)) === JSON.stringify(report.summary),
     'integrity', 'summary mismatch');
+  if (report.mode === 'continuous') {
+    check(report.runs.length === 2, 'integrity', 'continuous report needs two run records');
+    check(report.runs.map(({ role }) => role).join(',') === 'reference,candidate',
+      'integrity', 'run record role mismatch');
+    for (const run of report.runs) {
+      check(run.items === report.cases.length, 'integrity', 'run item count mismatch');
+      check(typeof run.traceSha256 === 'string' && /^[0-9a-f]{64}$/.test(run.traceSha256),
+        'integrity', 'run trace digest missing');
+    }
+  } else {
+    check(report.runs.length === 0, 'integrity', 'cold report cannot carry run records');
+  }
 }
 
 async function hashFile(path, cap) {
@@ -79,6 +99,22 @@ async function hashFile(path, cap) {
     hash.update(chunk);
   }
   return { bytes, sha256: hash.digest('hex') };
+}
+
+async function verifyRuns(directory, report) {
+  if (report.mode !== 'continuous') return [];
+  const checked = [];
+  for (const run of report.runs) {
+    const hash = createHash('sha256');
+    for (const [i, item] of report.cases.entries()) {
+      const name = rowName(i, run.role);
+      for await (const chunk of createReadStream(join(directory, name))) hash.update(chunk);
+    }
+    const digest = hash.digest('hex');
+    check(digest === run.traceSha256, 'integrity', 'run trace reconstruction mismatch: ' + run.role);
+    checked.push({ role: run.role, sha256: digest });
+  }
+  return checked;
 }
 
 async function verifyControllers(directory, report) {
@@ -107,11 +143,18 @@ async function verifyTraces(directory, report) {
       const stored = item[role];
       const name = rowName(i, role);
       const { bytes, sha256: digest } = await hashFile(join(directory, name), report.limits.traceBytes);
-      check(stored.traceFile === name && stored.capture.traceBytes === bytes &&
-        stored.capture.traceSha256 === digest, 'integrity', 'capture checksum mismatch: ' + name);
+      check(stored.traceFile === name && stored.capture.traceBytes === bytes,
+        'integrity', 'capture boundary mismatch: ' + name);
+      if (bytes === 0) {
+        check(stored.capture.traceSha256 === null && digest === sha256(Buffer.alloc(0)),
+          'integrity', 'empty trace marker mismatch: ' + name);
+      } else {
+        check(stored.capture.traceSha256 === digest, 'integrity', 'capture checksum mismatch: ' + name);
+      }
       checked.push({ name, bytes, sha256: digest });
     }
   }
+  for (const run of await verifyRuns(directory, report)) checked.push(run);
   return checked;
 }
 
@@ -181,6 +224,7 @@ export class Archive {
         id: report.id,
         createdAt: report.createdAt,
         suite: report.suite.id,
+        mode: report.mode,
         decision: report.summary.decision,
         counts: report.summary.counts,
       });

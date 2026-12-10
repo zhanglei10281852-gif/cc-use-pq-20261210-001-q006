@@ -13,6 +13,7 @@ function labIdentity(report) {
   return {
     reference: report.controllers.reference.sha256,
     suite: report.suiteHash,
+    mode: report.mode,
     emulator: report.emulator,
     limits: report.limits,
   };
@@ -23,6 +24,8 @@ function assessConditions(previous, current) {
   const after = labIdentity(current);
   comparable(before.reference === after.reference, 'reference ELF differs');
   comparable(before.suite === after.suite, 'input suite or acceptance rules differ');
+  comparable(before.mode === after.mode,
+    'run condition differs: ' + before.mode + ' cold evidence cannot be compared with ' + after.mode + ' runs');
   comparable(before.emulator === after.emulator, 'QEMU versions differ');
   comparable(equality(before.limits, after.limits), 'capture limits differ');
 }
@@ -85,9 +88,10 @@ export async function compareReports(archive, beforeId, afterId) {
   };
   for (const item of cases) counts[item.transition] += 1;
   return {
-    before: { id: before.id, candidate: before.controllers.candidate.buildId, decision: before.summary.decision },
-    after: { id: after.id, candidate: after.controllers.candidate.buildId, decision: after.summary.decision },
+    before: { id: before.id, candidate: before.controllers.candidate.buildId, decision: before.summary.decision, mode: before.mode },
+    after: { id: after.id, candidate: after.controllers.candidate.buildId, decision: after.summary.decision, mode: after.mode },
     suite: before.suite.id,
+    mode: before.mode,
     counts,
     cases,
   };

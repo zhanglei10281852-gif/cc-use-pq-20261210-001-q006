@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -10,7 +10,25 @@ export const defaultLimits = Object.freeze({
   traceBytes: 3 * 1024 * 1024,
   stdoutBytes: 1024,
 });
-const qemu = '/usr/bin/qemu-x86_64';
+const qemuCandidates = [
+  process.env.SORTLINE_QEMU,
+  '/usr/bin/qemu-x86_64',
+  join(process.cwd(), '.toolchain', 'qemu-x86_64'),
+].filter((value) => typeof value === 'string' && value.length > 0);
+
+async function resolveEmulator() {
+  for (const candidate of qemuCandidates) {
+    try {
+      await access(candidate, 1);
+      return candidate;
+    } catch {
+      // Try the next documented location.
+    }
+  }
+  return '/usr/bin/qemu-x86_64';
+}
+
+export const emulatorPath = await resolveEmulator();
 
 export function limits(raw = {}) {
   return {
@@ -75,7 +93,7 @@ function captureProcess(program, args, options, bounded, signal) {
 }
 
 export async function inspectEmulator() {
-  const result = await captureProcess(qemu, ['--version'], {
+  const result = await captureProcess(emulatorPath, ['--version'], {
     env: { PATH: '/usr/bin:/bin', LANG: 'C' },
     stdio: ['ignore', 'pipe', 'pipe'],
   }, { milliseconds: 1000, stdoutBytes: 1024, traceBytes: 1024 });
@@ -108,7 +126,21 @@ export async function withControllers(controllers, callback) {
 export async function captureController(path, reading, options) {
   const bounded = limits(options.limits);
   const args = ['-singlestep', '-d', 'exec,nochain', path, ...guestArguments(reading)];
-  return captureProcess(qemu, args, {
+  return captureProcess(emulatorPath, args, {
+    cwd: options.cwd,
+    env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C', TZ: 'UTC' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }, bounded, options.signal);
+}
+
+export function batchGuestArguments(cases) {
+  return [String(cases.length), ...cases.flatMap((item) => guestArguments(item.reading))];
+}
+
+export async function captureBatchController(path, cases, options) {
+  const bounded = limits(options.limits);
+  const args = ['-singlestep', '-d', 'exec,nochain', path, ...batchGuestArguments(cases)];
+  return captureProcess(emulatorPath, args, {
     cwd: options.cwd,
     env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C', TZ: 'UTC' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -126,6 +158,22 @@ export function captureRecord(capture, emulator) {
     stdoutBytes: capture.stdoutBytes,
     traceBytes: capture.traceBytes,
     traceSha256: capture.traceSha256,
+  };
+}
+
+export function sliceRecord(run, emulator, slice) {
+  const ownExit = slice.termination === 'complete';
+  return {
+    emulator,
+    termination: slice.termination,
+    /* Only a closed item has its own exit; partial and unstarted items keep null. */
+    exitCode: ownExit ? run.exitCode : null,
+    signal: ownExit ? run.signal : null,
+    milliseconds: run.milliseconds,
+    stdout: slice.stdout,
+    stdoutBytes: Buffer.byteLength(slice.stdout),
+    traceBytes: slice.trace.length,
+    traceSha256: slice.trace.length === 0 ? null : sha256(slice.trace),
   };
 }
 

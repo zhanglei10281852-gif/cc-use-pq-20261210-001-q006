@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises';
 
 export const stations = Object.freeze(['battery', 'optical', 'mixed', 'review']);
 export const phases = Object.freeze(['valid', 'uncertain']);
+export const runModes = Object.freeze(['single', 'continuous']);
 const maxSuiteBytes = 96 * 1024;
 const identifiers = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/;
 
@@ -95,10 +96,17 @@ function normalizeCase(raw, position) {
 }
 
 export function normalizeSuite(raw) {
-  const names = ['schema', 'id', 'cases'];
-  fields(raw, names, names, 'suite');
+  const names = ['schema', 'id', 'mode', 'cases'];
+  fields(raw, names, ['schema', 'id', 'cases'], 'suite');
   if (raw.schema !== 1) throw new InputError('suite.schema', 'expected schema 1');
   const id = identifier(raw.id, 'suite.id');
+  let mode = 'single';
+  if (Object.hasOwn(raw, 'mode')) {
+    if (typeof raw.mode !== 'string' || !runModes.includes(raw.mode)) {
+      throw new InputError('suite.mode', 'expected one of ' + runModes.join(', '));
+    }
+    mode = raw.mode;
+  }
   if (!Array.isArray(raw.cases) || raw.cases.length < 1 || raw.cases.length > 48) {
     throw new InputError('suite.cases', 'expected 1–48 cases');
   }
@@ -108,7 +116,7 @@ export function normalizeSuite(raw) {
     if (ids.has(item.id)) throw new InputError('suite.cases', 'duplicate case ' + item.id);
     ids.add(item.id);
   }
-  return { schema: 1, id, cases };
+  return { schema: 1, id, mode, cases };
 }
 
 export function guestArguments(reading) {

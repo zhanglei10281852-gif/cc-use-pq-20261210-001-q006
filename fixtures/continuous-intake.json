@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "line-restart-sequence",
+  "mode": "continuous",
+  "cases": [
+    {
+      "id": "manual-first",
+      "reading": {
+        "grams": 199,
+        "millivolts": 900,
+        "reflectance": 560,
+        "readable": true
+      },
+      "expect": {
+        "route": "review",
+        "phase": "uncertain"
+      }
+    },
+    {
+      "id": "solar-followup",
+      "reading": {
+        "grams": 913,
+        "millivolts": 0,
+        "reflectance": 700,
+        "readable": true
+      },
+      "expect": {
+        "route": "optical",
+        "phase": "valid"
+      }
+    },
+    {
+      "id": "battery-followup",
+      "reading": {
+        "grams": 1200,
+        "millivolts": 1500,
+        "reflectance": 510,
+        "readable": true
+      },
+      "expect": {
+        "route": "battery",
+        "phase": "valid"
+      }
+    }
+  ]
+}

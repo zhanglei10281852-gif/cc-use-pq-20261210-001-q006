@@ -76,7 +76,7 @@ function decodeOutput(stdout, add) {
 }
 
 function captureFailure(capture) {
-  if (capture.termination === 'complete') return null;
+  if (capture.termination === 'complete' || capture.termination === 'not-reached') return null;
   if (capture.termination === 'guest-error') {
     return { kind: capture.termination, detail: 'exit ' + capture.exitCode };
   }

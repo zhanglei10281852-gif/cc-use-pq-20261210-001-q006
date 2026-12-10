@@ -50,11 +50,18 @@ function reportProjection(report) {
     schema: report.schema,
     id: report.id,
     createdAt: report.createdAt,
+    mode: report.mode,
     suite: report.suite.id,
     controllers: {
       reference: report.controllers.reference.buildId,
       candidate: report.controllers.candidate.buildId,
     },
+    runs: report.runs.map((run) => ({
+      role: run.role,
+      termination: run.termination,
+      milliseconds: run.milliseconds,
+      items: run.items,
+    })),
     summary: report.summary,
     cases: report.cases.map(caseProjection),
   };

@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { captureRecord } from '../capture/qemu.mjs';
 import { readBounded, sha256 } from '../contract/suite.mjs';
 import { analyzeCycle } from '../trace/cycle.mjs';
 import { compareCase } from '../release/decision.mjs';
@@ -15,11 +14,25 @@ function predicate(flag, message) {
 
 async function reconstruct(directory, report, side, role) {
   const trace = await readBounded(join(directory, side.traceFile), report.limits.traceBytes);
+  if (trace.length === 0) {
+    predicate(side.capture.traceSha256 === null, role + ' empty trace marker changed during review');
+  } else {
+    predicate(side.capture.traceSha256 === sha256(trace), role + ' trace changed during review');
+  }
   const captured = { ...side.capture, trace };
-  predicate(captured.traceSha256 === sha256(trace), role + ' trace changed during review');
   const analysis = analyzeCycle(report.controllers[role], captured);
   return {
-    capture: captureRecord(captured, report.emulator),
+    capture: {
+      emulator: side.capture.emulator,
+      termination: side.capture.termination,
+      exitCode: side.capture.exitCode,
+      signal: side.capture.signal,
+      milliseconds: side.capture.milliseconds,
+      stdout: side.capture.stdout,
+      stdoutBytes: side.capture.stdoutBytes,
+      traceBytes: side.capture.traceBytes,
+      traceSha256: side.capture.traceSha256,
+    },
     analysis,
   };
 }
@@ -46,6 +59,5 @@ export async function review(archive, id) {
       candidateInstructions: candidate.analysis.cycleInstructionCount,
     });
   }
-  return { id, status: 'verified', controllers, traces, results };
+  return { id, status: 'verified', mode: report.mode, controllers, traces, results };
 }
-

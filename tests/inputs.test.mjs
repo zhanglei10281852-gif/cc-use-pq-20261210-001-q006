@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readBounded, decodeJson, guestArguments, loadSuite, normalizeSuite, suiteDigest } from '../src/contract/suite.mjs';
 import { inspectElf, loadElf } from '../src/elf/controller.mjs';
+import { emulatorPath } from '../src/capture/qemu.mjs';
 
 const suiteFixture = 'fixtures/intake.json';
 const firmware = 'build/reference.elf';
@@ -51,6 +52,18 @@ test('ordering is part of the evidence identity despite identical individual inp
   const changed = structuredClone(original);
   changed.cases[0].expect.requireSamePath = false;
   assert.notEqual(suiteDigest(changed), suiteDigest(original));
+});
+
+test('run mode defaults to single cold runs and is part of the suite identity', async () => {
+  const original = await suite();
+  assert.equal(normalizeSuite(original).mode, 'single');
+  const continuous = { ...original, mode: 'continuous' };
+  const normalized = normalizeSuite(continuous);
+  assert.equal(normalized.mode, 'continuous');
+  assert.notEqual(suiteDigest(normalized), suiteDigest(original));
+  assert.equal(suiteDigest(normalizeSuite({ ...continuous, mode: 'continuous' })), suiteDigest(normalized));
+  assert.throws(() => normalizeSuite({ ...original, mode: 'batch' }), /suite\.mode/);
+  assert.throws(() => normalizeSuite({ ...original, mode: true }), /suite\.mode/);
 });
 
 test('repeated sensor values represent different named cases, while duplicated names are rejected', async () => {
@@ -172,7 +185,7 @@ test('stripped ELF is still executable, but cannot provide runtime ownership pro
   const target = join(await directory(t), 'stripped.elf');
   const strip = spawnSync('/usr/bin/strip', ['-o', target, firmware], { encoding: 'utf8' });
   assert.equal(strip.status, 0, strip.stderr);
-  const run = spawnSync('/usr/bin/qemu-x86_64', [target, '913', '0', '700', '1'], { encoding: 'utf8' });
+  const run = spawnSync(emulatorPath, [target, '913', '0', '700', '1'], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, 'optical\n');
   await assert.rejects(loadElf(target), /full symbol table/);

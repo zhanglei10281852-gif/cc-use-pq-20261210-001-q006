@@ -48,6 +48,8 @@ function help() {
   process.stdout.write([
     'Sortline Evidence',
     '  assess --suite FILE --reference ELF --candidate ELF [--store DIR]',
+    '    suite files use mode "single" (default, cold per-item processes) or',
+    '    "continuous" (one ordered process serving every intake item)',
     '  list [--limit N] [--store DIR]',
     '  compare --before DIGEST --after DIGEST [--store DIR]',
     '  excerpt --id DIGEST --case NAME --role SIDE [--event NAME] [--radius N]',
